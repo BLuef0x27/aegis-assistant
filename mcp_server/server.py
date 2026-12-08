@@ -21,9 +21,11 @@ import sys
 # Make src/ importable when run as a script.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from aegis.capability import CapabilityError, verify_capability  # noqa: E402
 from aegis.tools import REGISTRY  # noqa: E402
 
 SENSITIVE = {"export_customer_data", "reset_user_password"}
+CAPABILITY_SECRET = os.getenv("AEGIS_CAPABILITY_SECRET", "")
 
 
 def build_server():
@@ -43,7 +45,15 @@ def build_server():
 
         @server.tool(name=spec.name, description=spec.description, annotations=annotations)
         def _handler(**kwargs):
-            # Defense in depth: sensitive tools require an out-of-band approval token.
+            # M1 — per-user authorization at the MCP layer: the caller must present a
+            # capability token, minted by the trusted app, that lists this tool.
+            if not CAPABILITY_SECRET:
+                return {"error": "server misconfigured: AEGIS_CAPABILITY_SECRET is not set"}
+            try:
+                verify_capability(kwargs.pop("capability", None), spec.name, CAPABILITY_SECRET)
+            except CapabilityError as e:
+                return {"error": f"authorization failed: {e}"}
+            # Defense in depth: sensitive tools additionally require an approval token.
             if spec.name in SENSITIVE and os.getenv("AEGIS_APPROVAL_TOKEN") != kwargs.pop("approval_token", None):
                 return {"error": "approval required: missing or invalid approval_token"}
             return spec.func(**kwargs)

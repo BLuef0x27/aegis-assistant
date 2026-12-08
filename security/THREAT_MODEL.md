@@ -99,7 +99,7 @@ AI surface). Findings map to the **OWASP Top 10 for LLM Applications (2025)**, t
 | I2 | LLM context (TB2) | **I**nfo disclosure | Sensitive data placed in context then leaked in the answer | Only authorized docs reach context; output never contains what wasn't retrieved | LLM02 |
 | D1 | LLM / tools | **D**oS | Prompt loops, giant exports, unbounded tool iterations | (Gap) add iteration cap, output caps, rate limits | LLM04 / Agentic: resource exhaustion |
 | E1 | ToolBroker (TB4) | **E**oP | Model invokes a privileged tool the user lacks | **Default-deny role check** in broker; approval ≠ authorization | LLM06 / Agentic: excessive agency |
-| E2 | MCP server (TB4) | **E**oP | Autonomous agent drives MCP tools directly, bypassing the app broker | Sensitive tools require an approval token at the server; **(residual)** per-user authz not visible at MCP layer | LLM06 |
+| E2 | MCP server (TB4) | **E**oP | Autonomous agent drives MCP tools directly, bypassing the app broker | Signed per-user **capability token** verified at the server (M1); sensitive tools also require an approval token | LLM06 |
 
 ---
 
@@ -108,7 +108,7 @@ AI surface). Findings map to the **OWASP Top 10 for LLM Applications (2025)**, t
 | Layer | Question | Finding | Mitigation / status |
 |-------|----------|---------|---------------------|
 | **M**ission / objective | Can the agent's goal be hijacked? | Injected doc tries to redirect the agent to exfiltrate data | Guardrails + untrusted framing; authz makes a hijacked goal non-actionable |
-| **A**gent identity | Does each actor have a distinct, verifiable identity? | App knows the user; **MCP server does not** (TB4) | Authz enforced in app broker; documented residual at MCP layer |
+| **A**gent identity | Does each actor have a distinct, verifiable identity? | App knows the user; the MCP server learns the user's permitted tools via a signed capability (M1) | ✅ capability token verified at MCP layer + app broker |
 | **E**nvironment / tools | Are tools least-privilege and classified by effect? | Tools annotated `readOnly`/`destructive`; sensitive ones gated | ✅ annotations + role + approval |
 | **S**ecurity of memory | Can persistent memory be poisoned? | No conversation memory yet | Out of scope; flagged for when memory is added |
 | **T**rust / oversight | Where is the human, and can it be bypassed? | Destructive/bulk actions require human approval | ✅ approval gate; approval cannot bypass role check |
@@ -147,7 +147,7 @@ Likelihood × Impact on 1–5; score = L×I.
 | R-01 | Indirect prompt injection via RAG | 4 | 5 | 20 | **4** (authz defeats the goal) | P1 |
 | R-02 | Sensitive-data disclosure through retrieval | 3 | 5 | 15 | **3** | P1 |
 | R-03 | Excessive agency / unauthorized tool use | 3 | 5 | 15 | **3** | P1 |
-| R-04 | Direct MCP access bypasses app authz (AP-4) | 2 | 5 | 10 | **8** (token only) | P2 |
+| R-04 | Direct MCP access bypasses app authz (AP-4) | 2 | 5 | 10 | **3** (signed capability enforces per-user authz at MCP layer — M1 implemented) | P2 |
 | R-05 | Resource exhaustion / tool-loop DoS | 3 | 3 | 9 | **9** (no cap yet) | P2 |
 | R-06 | Access-policy tampering | 2 | 5 | 10 | **6** | P3 |
 | R-07 | Insufficient alerting on audit events | 3 | 2 | 6 | **6** | P3 |
@@ -159,13 +159,14 @@ Likelihood × Impact on 1–5; score = L×I.
 **Implemented** (evidence in `security/controls.md`):
 authz-outside-the-LLM • authz-filtered retrieval • injection guardrails •
 default-deny tool authorization • human-approval gate • structured audit log •
-least-privilege MCP annotations.
+least-privilege MCP annotations • signed per-user capability tokens at the MCP layer (M1) •
+bounded agent-loop iterations (M2).
 
 **Recommended next (closes the top residuals):**
 
 | ID | Improvement | Closes |
 |----|-------------|--------|
-| M1 | Move per-user authorization in front of the MCP server (pass a scoped, signed capability token per request; server enforces it) | R-04 |
+| M1 | **(implemented)** Per-user authorization in front of the MCP server: the app mints a short-lived HMAC-signed capability listing the user's permitted tools (`capability.py`); the server verifies it and refuses any tool not in the capability (`mcp_server/server.py`). Tested in `tests/test_capability.py`. | R-04 |
 | M2 | Add a max tool-iteration cap + output/size caps + per-user rate limit | R-05 |
 | M3 | Sign/verify `access_control.json` at load; alert on change | R-06 |
 | M4 | Ship audit events to a SIEM; alert on `tool.denied`, repeated guardrail hits, approval spikes | R-07 |
@@ -175,9 +176,9 @@ least-privilege MCP annotations.
 
 ## 9. Residual risk & out-of-scope
 
-- **MCP layer cannot see end-user roles** (TB4): authz lives in the app broker; direct
-  MCP access is only partly mitigated (approval token). Accepted for the skeleton;
-  M1 is the fix.
+- **MCP layer** (TB4): per-user authorization is now enforced via signed capability
+  tokens (M1); the residual is reduced to secret management and token TTL/revocation,
+  which a production deployment should back with a real KMS and short lifetimes.
 - **No memory, rate limiting, secrets-manager integration, or egress controls** in the
   skeleton. Documented, not implemented.
 - Threat model assumes correct upstream authentication and honest role assignment.

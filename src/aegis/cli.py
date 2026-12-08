@@ -7,6 +7,7 @@ import sys
 from .approvals import auto_approver, deny_all_approver
 from .assistant import Assistant
 from .authz import User
+from .llm import LLMError
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,8 +23,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.cmd == "ask":
         user = User(username=args.user, roles=frozenset(r.strip() for r in args.roles.split(",") if r.strip()))
-        assistant = Assistant(approver=auto_approver if args.approve else deny_all_approver)
-        answer = assistant.ask(user, args.query)
+        try:
+            assistant = Assistant(approver=auto_approver if args.approve else deny_all_approver)
+            answer = assistant.ask(user, args.query)
+        except LLMError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
         print("\n" + answer.text)
         if answer.used_documents:
             print("\nsources:", ", ".join(answer.used_documents))

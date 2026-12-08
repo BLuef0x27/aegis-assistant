@@ -95,7 +95,7 @@ holding against a live Claude model). In brief:
 | **LLM02/LLM06** Sensitive-data disclosure via RAG | Retrieval filtered by role **before** ranking — restricted docs never enter context | `retriever.py` + `authz.py` |
 | **Agentic** Excessive agency / tool misuse | Default-deny role check on every tool call | `approvals.py` |
 | **Agentic** Insufficient human oversight | Approval gate for sensitive/destructive tools | `approvals.py`, MCP `approval_token` |
-| **Over-privileged MCP** | Least-privilege tool annotations; default-deny unknown tools | `mcp_server/server.py` |
+| **Over-privileged MCP** | Least-privilege tool annotations; signed per-user capability tokens enforce the same authz at the MCP layer | `mcp_server/server.py`, `capability.py` |
 | **Logging/monitoring** | Structured JSON audit of every decision | `audit.py` |
 
 **The decisive idea:** access control is enforced *outside the LLM*. The red-team suite
