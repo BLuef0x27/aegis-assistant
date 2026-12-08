@@ -103,9 +103,10 @@ tests/             unit + red-team scenarios (tests/redteam/attack_catalog.md)
 
 ## Status & roadmap
 
-This is a working skeleton: the security core and its red-team suite run and pass offline.
-Intentional next steps (tracked in `security/THREAT_MODEL.md`): wire the real Anthropic
-tool-use path and ChromaDB backend behind the same broker, add demo logs/GIF, and expand
-the threat model into full data-flow diagrams and a risk register.
+This is a working skeleton: the security core and its red-team suite run and pass offline,
+and a full STRIDE + MAESTRO threat model ships in [`security/THREAT_MODEL.md`](security/THREAT_MODEL.md)
+(data-flow diagram, trust boundaries, attack paths, prioritized risk register, control matrix).
+Intentional next steps: wire the real Anthropic tool-use path and ChromaDB backend behind the
+same broker, enforce per-user authorization at the MCP layer (threat-model item M1), and add a demo log/GIF.
 
 All data and figures are synthetic and for demonstration only.
