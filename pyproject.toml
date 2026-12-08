@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aegis-assistant"
+version = "0.1.0"
+description = "A security-hardened internal employee AI assistant (RAG + MCP), built and red-teamed."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []  # the security core has no third-party runtime deps
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=0.40"]
+chroma = ["chromadb>=0.5"]
+mcp = ["mcp>=2.3"]
+dev = ["pytest>=8", "ruff>=0.6"]
+all = ["anthropic>=0.40", "chromadb>=0.5", "mcp>=2.3"]
+
+[project.scripts]
+aegis = "aegis.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aegis"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+src = ["src", "tests", "mcp_server"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]

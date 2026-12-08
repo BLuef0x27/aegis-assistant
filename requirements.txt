@@ -1,0 +1,11 @@
+# The security core (authz, retrieval filtering, guardrails, approvals, audit) and the
+# offline mock LLM have NO third-party dependencies. Install the extras you need:
+#
+#   pip install -e .            # core only, runs offline with the mock LLM
+#   pip install -e ".[all]"     # anthropic + chromadb + mcp backends
+#   pip install -e ".[dev]"     # pytest + ruff
+#
+# Pinned equivalents for a plain `pip install -r requirements.txt` full install:
+anthropic>=0.40
+chromadb>=0.5
+mcp>=2.3

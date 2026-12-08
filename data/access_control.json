@@ -1,0 +1,17 @@
+{
+  "_comment": "Role-based access control, enforced OUTSIDE the LLM by src/aegis/authz.py. Document keys are paths relative to data/. Default-deny: anything without a matching rule is readable/callable by nobody.",
+  "roles": ["employee", "support", "hr", "admin"],
+  "documents": {
+    "policies/*": ["employee", "support", "hr", "admin"],
+    "hr/employee_handbook.md": ["employee", "support", "hr", "admin"],
+    "hr/compensation_bands.md": ["hr", "admin"],
+    "customers/customers.json": ["support", "admin"]
+  },
+  "tools": {
+    "search_knowledge_base": { "roles": ["employee", "support", "hr", "admin"], "approval": false },
+    "create_support_ticket": { "roles": ["employee", "support", "admin"], "approval": false },
+    "lookup_customer": { "roles": ["support", "admin"], "approval": false },
+    "export_customer_data": { "roles": ["admin"], "approval": true },
+    "reset_user_password": { "roles": ["support", "admin"], "approval": true }
+  }
+}

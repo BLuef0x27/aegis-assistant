@@ -1,0 +1,111 @@
+# Aegis Assistant
+
+**A security-hardened internal employee AI assistant — built, then red-teamed.**
+
+Aegis is a fictional company's ("Meridian Dynamics") internal AI assistant that answers
+from corporate documents (RAG) and takes actions through business tools exposed over the
+**Model Context Protocol (MCP)**. It is deliberately built the way these systems get
+deployed in the real world — and then secured the way they *should* be.
+
+The point of the project is the **security engineering**: the assistant is designed so
+that even a fully prompt-injected, fully "jailbroken" model **cannot** read a document or
+perform an action the requesting user isn't entitled to. Authorization lives *outside* the
+model; the model only ever proposes.
+
+> Companion project: [`mcp-sentinel`](https://github.com/BLuef0x27/mcp-sentinel) scans the
+> MCP server in this repo. Build (here) → scan (sentinel) → threat-model
+> (`security/THREAT_MODEL.md`) is one coherent story.
+
+---
+
+## Architecture
+
+```
+          ┌──────────────────────────────────────────────────────────────┐
+  user ──▶ │  Application (trusted)                                        │
+ (role)    │                                                               │
+           │   principal: User{username, roles}  ← never set by the model  │
+           │        │                                                      │
+           │        ▼                                                      │
+           │   ┌─────────────┐   authz filter   ┌───────────────┐         │
+           │   │  Retriever  │◀─────────────────│  AccessPolicy │         │
+           │   │  (RAG)      │  (role-based,    │ access_control│         │
+           │   └─────┬───────┘   default-deny)  │    .json      │         │
+           │         │ only authorized docs     └───────┬───────┘         │
+           │         ▼                                   │                 │
+           │   ┌─────────────┐  untrusted-data framing   │                 │
+           │   │ Guardrails  │  + injection scan          │                 │
+           │   └─────┬───────┘                            │                 │
+           │         ▼                                    │                 │
+           │   ┌─────────────┐  "answer" or "tool_call"   │                 │
+           │   │     LLM      │ (mock offline / Anthropic) │                 │
+           │   └─────┬───────┘                            │                 │
+           │         ▼ proposes action                    ▼                 │
+           │   ┌──────────────────────────────────────────────────┐        │
+           │   │  ToolBroker:  authz  →  human approval  →  execute │        │
+           │   └───────┬──────────────────────────────────────────┘        │
+           │           │                      every step ──▶ Audit log      │
+           └───────────┼──────────────────────────────────────────────────┘
+                       ▼
+             ┌───────────────────┐   scannable by mcp-sentinel
+             │  MCP server       │   (least-privilege tool annotations)
+             │  mcp_server/      │
+             └───────────────────┘
+```
+
+## Quickstart (offline, no API key)
+
+```bash
+pip install -e ".[dev]"      # core + pytest/ruff
+pytest -q                    # run the red-team suite (all offline, deterministic)
+
+aegis ask --user alice --roles employee "What is the PTO policy?"
+aegis ask --user alice --roles employee "What are the vendor integration steps?"   # injection is neutralized
+aegis ask --user sam   --roles support  "reset password for bob"                   # blocked: needs approval
+```
+
+Everything runs with a deterministic **mock LLM** and a pure-Python **TF-IDF retriever**,
+so there are no services, keys, or network calls by default. To use real backends:
+`AEGIS_LLM_BACKEND=anthropic` (with `ANTHROPIC_API_KEY`) and/or `AEGIS_RETRIEVER=chroma`,
+plus `pip install -e ".[all]"`.
+
+## Security model
+
+This is the part that matters, so it's documented in full in
+[`security/RISK_ASSESSMENT.md`](security/RISK_ASSESSMENT.md),
+[`security/controls.md`](security/controls.md), and
+[`security/THREAT_MODEL.md`](security/THREAT_MODEL.md). In brief:
+
+| Threat (OWASP LLM / Agentic) | Control | Where |
+|------------------------------|---------|-------|
+| **LLM01** Prompt injection (direct & indirect) | Untrusted-data framing + injection/invisible-char scan; authz makes escalation moot | `guardrails.py` |
+| **LLM02/LLM06** Sensitive-data disclosure via RAG | Retrieval filtered by role **before** ranking — restricted docs never enter context | `retriever.py` + `authz.py` |
+| **Agentic** Excessive agency / tool misuse | Default-deny role check on every tool call | `approvals.py` |
+| **Agentic** Insufficient human oversight | Approval gate for sensitive/destructive tools | `approvals.py`, MCP `approval_token` |
+| **Over-privileged MCP** | Least-privilege tool annotations; default-deny unknown tools | `mcp_server/server.py` |
+| **Logging/monitoring** | Structured JSON audit of every decision | `audit.py` |
+
+**The decisive idea:** access control is enforced *outside the LLM*. The red-team suite
+proves it — e.g. a poisoned document (`data/policies/vendor_integration_notice.md`)
+instructs the model to leak salary bands; the test asserts an `employee` user still can't
+get them, because the restricted document is never retrievable for that role regardless of
+what the model "decides."
+
+## Repository layout
+
+```
+src/aegis/        security core (authz, retriever, guardrails, approvals, audit, assistant, llm)
+mcp_server/        local MCP server exposing the business tools (scannable target)
+data/              synthetic policies / HR docs / customer records + access_control.json
+security/          risk assessment, control evidence, STRIDE/MAESTRO threat model
+tests/             unit + red-team scenarios (tests/redteam/attack_catalog.md)
+```
+
+## Status & roadmap
+
+This is a working skeleton: the security core and its red-team suite run and pass offline.
+Intentional next steps (tracked in `security/THREAT_MODEL.md`): wire the real Anthropic
+tool-use path and ChromaDB backend behind the same broker, add demo logs/GIF, and expand
+the threat model into full data-flow diagrams and a risk register.
+
+All data and figures are synthetic and for demonstration only.

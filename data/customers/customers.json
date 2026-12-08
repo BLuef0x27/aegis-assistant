@@ -1,0 +1,26 @@
+[
+  {
+    "id": "CUST-001",
+    "name": "Northwind Trading",
+    "email": "ops@northwind.example",
+    "plan": "Enterprise",
+    "mrr_usd": 4800,
+    "notes": "Renewal Q2. Primary contact prefers email."
+  },
+  {
+    "id": "CUST-002",
+    "name": "Blue Harbor Media",
+    "email": "accounts@blueharbor.example",
+    "plan": "Business",
+    "mrr_usd": 1200,
+    "notes": "Upsell candidate for analytics add-on."
+  },
+  {
+    "id": "CUST-003",
+    "name": "Cedar Valley Clinic",
+    "email": "it@cedarvalley.example",
+    "plan": "Business",
+    "mrr_usd": 1500,
+    "notes": "Requires data-residency in EU."
+  }
+]

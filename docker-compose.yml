@@ -1,0 +1,9 @@
+services:
+  aegis:
+    build: .
+    image: aegis-assistant:latest
+    environment:
+      - AEGIS_LLM_BACKEND=mock
+      - AEGIS_REQUIRE_APPROVAL=1
+    # Run the red-team test suite by default; override `command` to use the CLI.
+    command: ["pytest", "-q"]
