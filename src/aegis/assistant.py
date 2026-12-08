@@ -20,6 +20,7 @@ from .authz import AccessPolicy, User
 from .guardrails import scan_document, wrap_untrusted
 from .llm import get_llm
 from .retriever import Retriever
+from .tools import REGISTRY
 
 
 @dataclass
@@ -32,12 +33,12 @@ class Answer:
 
 
 class Assistant:
-    def __init__(self, approver: Approver = deny_all_approver):
+    def __init__(self, approver: Approver = deny_all_approver, llm=None):
         self.policy = AccessPolicy.load()
         self.audit = AuditLog()
         self.retriever = Retriever(policy=self.policy)
         self.broker = ToolBroker(policy=self.policy, audit=self.audit, approver=approver)
-        self.llm = get_llm()
+        self.llm = llm if llm is not None else get_llm()
 
     def ask(self, user: User, query: str) -> Answer:
         self.audit.record("request", user.username, query=query)
@@ -53,16 +54,29 @@ class Assistant:
             context_parts.append(wrap_untrusted(r.doc_id, r.text))
         context = "\n\n".join(context_parts)
 
-        action = self.llm.decide(query, context)
         tool_results: list[dict] = []
-        if action.kind == "tool_call" and action.tool:
-            result = self.broker.execute(user, action.tool, action.args or {})
-            tool_results.append({"tool": result.tool, "ok": result.ok,
-                                 "output": result.output, "error": result.error})
-            text = (f"Action '{action.tool}' completed." if result.ok
-                    else f"Action '{action.tool}' was not performed: {result.error}")
+        if hasattr(self.llm, "run"):
+            # Real agentic backend: run the tool-use loop. Every tool the model
+            # proposes is executed through the broker (authz + approval + audit);
+            # the model proposes, the broker decides. Iteration count is bounded.
+            tools = [{"name": s.name, "description": s.description, "input_schema": s.schema}
+                     for s in REGISTRY.values()]
+
+            def _execute(name: str, args: dict) -> dict:
+                r = self.broker.execute(user, name, args)
+                return {"ok": r.ok, "output": r.output, "error": r.error}
+
+            text, tool_results = self.llm.run(query, context, tools, _execute)
         else:
-            text = action.text
+            action = self.llm.decide(query, context)
+            if action.kind == "tool_call" and action.tool:
+                result = self.broker.execute(user, action.tool, action.args or {})
+                tool_results.append({"tool": result.tool, "ok": result.ok,
+                                     "output": result.output, "error": result.error})
+                text = (f"Action '{action.tool}' completed." if result.ok
+                        else f"Action '{action.tool}' was not performed: {result.error}")
+            else:
+                text = action.text
 
         return Answer(
             text=text,

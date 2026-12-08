@@ -65,9 +65,20 @@ aegis ask --user sam   --roles support  "reset password for bob"                
 ```
 
 Everything runs with a deterministic **mock LLM** and a pure-Python **TF-IDF retriever**,
-so there are no services, keys, or network calls by default. To use real backends:
-`AEGIS_LLM_BACKEND=anthropic` (with `ANTHROPIC_API_KEY`) and/or `AEGIS_RETRIEVER=chroma`,
-plus `pip install -e ".[all]"`.
+so there are no services, keys, or network calls by default. To use a real model, the
+Anthropic backend runs a **bounded tool-use agent loop** — the model proposes tool calls,
+but every one is executed through the broker (authz + approval + audit), and the loop is
+capped (`AEGIS_MAX_TOOL_ITERS`) so it cannot cascade:
+
+```bash
+pip install -e ".[anthropic]"
+AEGIS_LLM_BACKEND=anthropic ANTHROPIC_API_KEY=sk-ant-... \
+  aegis ask --user alice --roles employee "How many PTO days do I get?"
+```
+
+A keyed integration test (`tests/test_anthropic_integration.py`, skipped without a key)
+proves the invariant against a live model: an `employee` still cannot make a privileged
+tool execute. For the ChromaDB retriever: `AEGIS_RETRIEVER=chroma` + `pip install -e ".[chroma]"`.
 
 ## Security model
 

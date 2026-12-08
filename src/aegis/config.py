@@ -26,5 +26,8 @@ class Settings:
     # When true, tools flagged as sensitive require explicit human approval before running.
     require_approval: bool = os.getenv("AEGIS_REQUIRE_APPROVAL", "1") != "0"
 
+    # Hard cap on tool-use iterations in the agent loop (bounds cascading actions / DoS).
+    max_tool_iters: int = int(os.getenv("AEGIS_MAX_TOOL_ITERS", "5"))
+
 
 settings = Settings()
