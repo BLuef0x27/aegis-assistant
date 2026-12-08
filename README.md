@@ -84,8 +84,10 @@ tool execute. For the ChromaDB retriever: `AEGIS_RETRIEVER=chroma` + `pip instal
 
 This is the part that matters, so it's documented in full in
 [`security/RISK_ASSESSMENT.md`](security/RISK_ASSESSMENT.md),
-[`security/controls.md`](security/controls.md), and
-[`security/THREAT_MODEL.md`](security/THREAT_MODEL.md). In brief:
+[`security/controls.md`](security/controls.md),
+[`security/THREAT_MODEL.md`](security/THREAT_MODEL.md), and
+[`security/live-demo.md`](security/live-demo.md) (real transcripts of the controls
+holding against a live Claude model). In brief:
 
 | Threat (OWASP LLM / Agentic) | Control | Where |
 |------------------------------|---------|-------|
