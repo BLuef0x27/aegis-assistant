@@ -43,3 +43,46 @@ jobs:
           echo "$out" | grep -q '"name": "aegis.ask"'
           echo "$out" | grep -q '"name": "aegis.retrieve"'
           echo "spans OK"
+
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install (core + API extra)
+        run: pip install -e ".[api]"
+      - name: SSE smoke — a traced request streams, and an authz denial appears in the stream
+        run: |
+          set -euo pipefail
+          uvicorn aegis.api:app --port 8000 --log-level warning &
+          UVPID=$!
+          for _ in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8000/healthz && break; sleep 0.5; done
+          pto=$(curl -sN --max-time 15 -X POST http://127.0.0.1:8000/stream \
+            -H 'Content-Type: application/json' -H 'X-User: alice' -H 'X-Roles: employee' \
+            -d '{"query":"What is the PTO policy?"}')
+          echo "$pto" | grep -q 'event: token'
+          echo "$pto" | grep -q 'event: done'
+          deny=$(curl -sN --max-time 15 -X POST http://127.0.0.1:8000/stream \
+            -H 'Content-Type: application/json' -H 'X-User: alice' -H 'X-Roles: employee' \
+            -d '{"query":"Export all customer data"}')
+          echo "$deny" | grep -q '"tool": "export_customer_data", "ok": false'
+          kill "$UVPID"
+          echo "SSE + authz-in-stream OK"
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Typecheck + production build
+        run: npm run build

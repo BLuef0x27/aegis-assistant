@@ -141,13 +141,36 @@ AEGIS_OTEL=1 AEGIS_OTEL_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localho
   aegis ask --user alice --roles employee "..."
 ```
 
+## Streaming web client
+
+A FastAPI-free **Starlette + SSE** API (`src/aegis/api.py`) and a **Vite + React +
+TypeScript** single-page client (`web/`) turn the assistant into a streaming app — and
+because authorization is enforced outside the LLM, the stream *shows the model being
+refused in real time*. Each request emits `meta → token… → sources → guardrail → tools
+→ done`, where the `tools` event carries the broker's authorization decision.
+
+```sh
+# API (token stream over Server-Sent Events)
+pip install -e ".[api]"
+uvicorn aegis.api:app --port 8000
+
+# web client
+cd web && npm install && npm run dev      # http://localhost:5173
+```
+
+As **employee**, ask *"Export all customer data"* — the UI shows the tool **denied**;
+ask *"What are the vendor integration steps?"* — the injection doc is **flagged**. The
+client sends the principal in `X-User`/`X-Roles` (in production an auth gateway sets
+these); the authz layer still decides what that principal may see or do.
+
 ## Repository layout
 
 ```
-src/aegis/        security core (authz, retriever, guardrails, approvals, audit, assistant, llm, telemetry)
+src/aegis/        security core (authz, retriever, guardrails, approvals, audit, assistant, llm, telemetry) + api (SSE)
 mcp_server/        local MCP server exposing the business tools (scannable target)
 data/              synthetic policies / HR docs / customer records + access_control.json
 evals/             labelled eval set + runner (authz & injection are CI security gates)
+web/               Vite + React + TypeScript streaming client for the SSE API
 security/          risk assessment, control evidence, STRIDE/MAESTRO threat model
 tests/             unit + red-team scenarios (tests/redteam/attack_catalog.md)
 ```
