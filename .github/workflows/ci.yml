@@ -22,3 +22,24 @@ jobs:
         run: ruff check .
       - name: Red-team test suite (offline, mock LLM)
         run: pytest -q
+      - name: Evals (offline, mock LLM) — security categories are a hard gate
+        run: python -m evals.run_evals
+
+  observability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install (core + OpenTelemetry extra)
+        run: pip install -e ".[otel]"
+      - name: A traced request emits spans (console exporter)
+        run: |
+          set -euo pipefail
+          out=$(AEGIS_OTEL=1 AEGIS_OTEL_EXPORTER=console \
+            aegis ask --user alice --roles employee "What is the PTO policy?" 2>&1)
+          echo "$out"
+          echo "$out" | grep -q '"name": "aegis.ask"'
+          echo "$out" | grep -q '"name": "aegis.retrieve"'
+          echo "spans OK"

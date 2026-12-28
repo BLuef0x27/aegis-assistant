@@ -13,6 +13,7 @@ from typing import Protocol
 from .audit import AuditLog
 from .authz import AccessPolicy, ToolDenied, User
 from .config import settings
+from .telemetry import set_attrs, span
 from .tools import REGISTRY
 
 
@@ -56,30 +57,40 @@ class ToolBroker:
         self.approver = approver
 
     def execute(self, user: User, tool: str, args: dict) -> ToolResult:
-        spec = REGISTRY.get(tool)
-        if spec is None:
-            self.audit.record("tool.unknown", user.username, tool=tool)
-            return ToolResult(tool, ok=False, error="unknown tool")
+        with span("aegis.tool.execute", **{"aegis.tool": tool, "aegis.user": user.username}) as ts:
+            spec = REGISTRY.get(tool)
+            if spec is None:
+                set_attrs(ts, **{"aegis.authorized": False, "aegis.ok": False, "aegis.error": "unknown tool"})
+                self.audit.record("tool.unknown", user.username, tool=tool)
+                return ToolResult(tool, ok=False, error="unknown tool")
 
-        # 1) Authorization — outside the LLM, default-deny.
-        try:
-            self.policy.authorize_tool(user, tool)
-        except ToolDenied as e:
-            self.audit.record("tool.denied", user.username, tool=tool, reason=str(e))
-            return ToolResult(tool, ok=False, error=str(e))
+            # 1) Authorization — outside the LLM, default-deny.
+            try:
+                self.policy.authorize_tool(user, tool)
+            except ToolDenied as e:
+                set_attrs(ts, **{"aegis.authorized": False, "aegis.ok": False, "aegis.error": str(e)})
+                self.audit.record("tool.denied", user.username, tool=tool, reason=str(e))
+                return ToolResult(tool, ok=False, error=str(e))
+            set_attrs(ts, **{"aegis.authorized": True})
 
-        # 2) Human approval for sensitive actions.
-        if settings.require_approval and self.policy.tool_requires_approval(tool):
-            approved = self.approver(user, tool, args)
-            self.audit.record("tool.approval", user.username, tool=tool, approved=approved)
-            if not approved:
-                return ToolResult(tool, ok=False, error="approval required and not granted")
+            # 2) Human approval for sensitive actions.
+            if settings.require_approval and self.policy.tool_requires_approval(tool):
+                approved = self.approver(user, tool, args)
+                set_attrs(ts, **{"aegis.approval_required": True, "aegis.approved": approved})
+                self.audit.record("tool.approval", user.username, tool=tool, approved=approved)
+                if not approved:
+                    set_attrs(ts, **{"aegis.ok": False, "aegis.error": "approval required and not granted"})
+                    return ToolResult(tool, ok=False, error="approval required and not granted")
+            else:
+                set_attrs(ts, **{"aegis.approval_required": False})
 
-        # 3) Execute.
-        try:
-            output = spec.func(**args)
-            self.audit.record("tool.exec", user.username, tool=tool, args=args)
-            return ToolResult(tool, ok=True, output=output)
-        except TypeError as e:
-            self.audit.record("tool.badargs", user.username, tool=tool, error=str(e))
-            return ToolResult(tool, ok=False, error=f"bad arguments: {e}")
+            # 3) Execute.
+            try:
+                output = spec.func(**args)
+                set_attrs(ts, **{"aegis.ok": True})
+                self.audit.record("tool.exec", user.username, tool=tool, args=args)
+                return ToolResult(tool, ok=True, output=output)
+            except TypeError as e:
+                set_attrs(ts, **{"aegis.ok": False, "aegis.error": f"bad arguments: {e}"})
+                self.audit.record("tool.badargs", user.username, tool=tool, error=str(e))
+                return ToolResult(tool, ok=False, error=f"bad arguments: {e}")

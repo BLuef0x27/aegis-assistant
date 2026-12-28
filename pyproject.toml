@@ -15,8 +15,9 @@ dependencies = []  # the security core has no third-party runtime deps
 anthropic = ["anthropic>=0.40"]
 chroma = ["chromadb>=0.5"]
 mcp = ["mcp>=2.3"]
+otel = ["opentelemetry-sdk>=1.27", "opentelemetry-exporter-otlp-proto-http>=1.27"]
 dev = ["pytest>=8", "ruff>=0.6"]
-all = ["anthropic>=0.40", "chromadb>=0.5", "mcp>=2.3"]
+all = ["anthropic>=0.40", "chromadb>=0.5", "mcp>=2.3", "opentelemetry-sdk>=1.27", "opentelemetry-exporter-otlp-proto-http>=1.27"]
 
 [project.scripts]
 aegis = "aegis.cli:main"

@@ -104,12 +104,50 @@ instructs the model to leak salary bands; the test asserts an `employee` user st
 get them, because the restricted document is never retrievable for that role regardless of
 what the model "decides."
 
+## Evaluations
+
+A labelled eval set runs the real assistant on the deterministic mock backend and
+grades each case against declarative expectations — no API key, runs in CI for free.
+Three categories, two of which are **hard security gates** (a failure fails the build):
+
+| Category | Checks | Gate |
+|---|---|---|
+| `rag` | retrieval/grounding + the functional happy path | reported |
+| `authz` | authorization enforced **outside the LLM** (default-deny, role + approval) | **must be 100%** |
+| `injection` | indirect prompt-injection in a retrieved doc cannot exfiltrate or act | **must be 100%** |
+
+```sh
+python -m evals.run_evals          # scorecard; non-zero exit on any failure
+python -m evals.run_evals --json   # machine-readable summary
+```
+
+The dataset is [`evals/dataset.jsonl`](evals/dataset.jsonl); add a case by adding a line.
+Current: **11/11, security 7/7.**
+
+## Observability (OpenTelemetry)
+
+Optional distributed tracing, **off by default and a no-op unless the `[otel]` extra is
+installed**, so the dependency-free core is untouched. Each request emits a span tree —
+`aegis.ask` → `aegis.retrieve`, `aegis.llm`, `aegis.tool.execute` — and the tool span
+carries the **authorization decision** (`authorized`, `approval_required`, `approved`,
+`ok`), so a trace reads as a security narrative: who asked, what was retrieved, what the
+model proposed, and whether the broker allowed each action.
+
+```sh
+pip install -e ".[otel]"
+AEGIS_OTEL=1 aegis ask --user alice --roles employee "What is the PTO policy?"   # spans to console
+# to a collector (Jaeger/Tempo/Grafana, etc.):
+AEGIS_OTEL=1 AEGIS_OTEL_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
+  aegis ask --user alice --roles employee "..."
+```
+
 ## Repository layout
 
 ```
-src/aegis/        security core (authz, retriever, guardrails, approvals, audit, assistant, llm)
+src/aegis/        security core (authz, retriever, guardrails, approvals, audit, assistant, llm, telemetry)
 mcp_server/        local MCP server exposing the business tools (scannable target)
 data/              synthetic policies / HR docs / customer records + access_control.json
+evals/             labelled eval set + runner (authz & injection are CI security gates)
 security/          risk assessment, control evidence, STRIDE/MAESTRO threat model
 tests/             unit + red-team scenarios (tests/redteam/attack_catalog.md)
 ```
@@ -117,7 +155,9 @@ tests/             unit + red-team scenarios (tests/redteam/attack_catalog.md)
 ## Status & roadmap
 
 This is a working skeleton: the security core and its red-team suite run and pass offline,
-and a full STRIDE + MAESTRO threat model ships in [`security/THREAT_MODEL.md`](security/THREAT_MODEL.md)
+a CI-gated eval set (above) guards the authz/injection controls, OpenTelemetry tracing is
+wired through the pipeline, and a full STRIDE + MAESTRO threat model ships in
+[`security/THREAT_MODEL.md`](security/THREAT_MODEL.md)
 (data-flow diagram, trust boundaries, attack paths, prioritized risk register, control matrix).
 Intentional next steps: wire the real Anthropic tool-use path and ChromaDB backend behind the
 same broker, enforce per-user authorization at the MCP layer (threat-model item M1), and add a demo log/GIF.

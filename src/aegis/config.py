@@ -29,5 +29,11 @@ class Settings:
     # Hard cap on tool-use iterations in the agent loop (bounds cascading actions / DoS).
     max_tool_iters: int = int(os.getenv("AEGIS_MAX_TOOL_ITERS", "5"))
 
+    # Optional OpenTelemetry tracing. Off by default and a no-op unless the [otel]
+    # extra is installed, so the dependency-free core is unaffected.
+    otel_enabled: bool = os.getenv("AEGIS_OTEL", "0") not in ("0", "", "false", "False")
+    otel_exporter: str = os.getenv("AEGIS_OTEL_EXPORTER", "console")  # "console" | "otlp"
+    otel_service_name: str = os.getenv("AEGIS_OTEL_SERVICE_NAME", "aegis-assistant")
+
 
 settings = Settings()
