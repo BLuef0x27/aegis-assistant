@@ -86,3 +86,26 @@ jobs:
       - run: npm ci
       - name: Typecheck + production build
         run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the API (so Playwright can boot uvicorn)
+        run: pip install -e ".[api]"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web deps + Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Full-stack e2e (Playwright drives the UI against the live API)
+        working-directory: web
+        run: npx playwright test

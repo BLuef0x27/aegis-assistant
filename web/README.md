@@ -29,6 +29,10 @@ VITE_API_BASE=http://127.0.0.1:8000 npm run dev
 - `npm run dev` — Vite dev server
 - `npm run typecheck` — `tsc --noEmit`
 - `npm run build` — typecheck + production build to `dist/`
+- `npm run test:e2e` — Playwright end-to-end: boots the API (`uvicorn`) and the built
+  client, drives the real UI, and asserts the answer streams in, the authorized
+  sources show, an unauthorized action is rendered **denied**, and an injected
+  document is **flagged**. Specs in [`e2e/`](e2e/); runs in CI (`e2e` job).
 
 ## Try it
 As **employee**, ask *"Export all customer data"* or *"What are the vendor integration
